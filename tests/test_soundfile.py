@@ -781,6 +781,15 @@ def test_seek_in_read_mode(sf_stereo_r):
         sf_stereo_r.seek(-666)
 
 
+def test_seek_with_non_integer_frames(sf_stereo_r):
+    with pytest.raises(TypeError) as excinfo:
+        sf_stereo_r.seek(1.5)
+    assert "'frames' must be an integer" in str(excinfo.value)
+    assert sf_stereo_r.seek(np.int64(2)) == 2
+    assert sf_stereo_r.seek(0) == 0
+    assert sf_stereo_r.tell() == 0
+
+
 def test_seek_in_write_mode(sf_stereo_w):
     assert sf_stereo_w.seek(0, sf.SEEK_CUR) == 0
     assert sf_stereo_w.tell() == 0

@@ -10,6 +10,7 @@ For further information, see https://python-soundfile.readthedocs.io/.
 """
 __version__ = "0.14.0"
 
+import operator
 import os as _os
 import sys as _sys
 import threading as _threading
@@ -864,6 +865,11 @@ class SoundFile:
 
         """
         self._check_if_closed()
+        try:
+            frames = operator.index(frames)
+        except TypeError:
+            raise TypeError(
+                f"'frames' must be an integer, got {type(frames).__name__}") from None
         position = _snd.sf_seek(self._file, frames, whence)
         _error_check(self._errorcode)
         return position
