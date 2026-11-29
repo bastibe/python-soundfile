@@ -1077,6 +1077,15 @@ def test_file_attributes_should_save_to_disk(file_w):
         assert f.title == 'testing'
 
 
+def test_copy_metadata(file_w):
+    with sf.SoundFile(file_w, 'w', 44100, 2, format='WAV') as f:
+        assert f.copy_metadata() == {}
+        f.title = 'testing'
+        assert f.copy_metadata() == {'title': 'testing'}
+    with sf.SoundFile(filename_new) as f:
+        assert f.copy_metadata() == {'title': 'testing'}
+
+
 def test_non_file_attributes_should_not_save_to_disk(file_w):
     with sf.SoundFile(file_w, 'w', 44100, 2, format='WAV') as f:
         f.foobar = 'testing'
