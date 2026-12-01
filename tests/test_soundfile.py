@@ -904,6 +904,38 @@ def test_concurrent_open_error_reporting(file_inmemory):
     assert n_reported_errors[0] == n_threads * n_trials_per_thread
 
 
+def test_concurrent_open_of_regular_files(monkeypatch):
+    # Opening one file must not wait for another thread that is still
+    # opening a different file (e.g. on a slow network filesystem).
+    real_snd = sf._snd
+    first_open_started = threading.Event()
+    release_first_open = threading.Event()
+
+    class SlowFirstOpen:
+        def __getattr__(self, name):
+            return getattr(real_snd, name)
+
+        def sf_open(self, path, mode_int, info):
+            if path == filename_stereo.encode():
+                first_open_started.set()
+                release_first_open.wait(10)
+            return real_snd.sf_open(path, mode_int, info)
+
+    monkeypatch.setattr(sf, '_snd', SlowFirstOpen())
+    first = threading.Thread(target=sf.info, args=(filename_stereo,))
+    first.start()
+    try:
+        assert first_open_started.wait(10)
+        second = threading.Thread(target=sf.info, args=(filename_mono,))
+        second.start()
+        second.join(5)
+        assert not second.is_alive()
+    finally:
+        release_first_open.set()
+        first.join()
+        second.join()
+
+
 # -----------------------------------------------------------------------------
 # Test buffer read
 # -----------------------------------------------------------------------------

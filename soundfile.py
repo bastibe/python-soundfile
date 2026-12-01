@@ -10,6 +10,7 @@ For further information, see https://python-soundfile.readthedocs.io/.
 """
 __version__ = "0.14.0"
 
+import contextlib as _contextlib
 import os as _os
 import sys as _sys
 import threading as _threading
@@ -579,6 +580,40 @@ def default_subtype(format: str) -> str | None:
     """
     _check_format(format)
     return _default_subtypes.get(format.upper())
+
+
+class _SharedExclusiveLock:
+    """Lock that many threads can share, or one thread can hold exclusively."""
+
+    def __init__(self):
+        self._cond = _threading.Condition()
+        self._shared = 0
+        self._exclusive = False
+
+    @_contextlib.contextmanager
+    def shared(self):
+        with self._cond:
+            self._cond.wait_for(lambda: not self._exclusive)
+            self._shared += 1
+        try:
+            yield
+        finally:
+            with self._cond:
+                self._shared -= 1
+                self._cond.notify_all()
+
+    @_contextlib.contextmanager
+    def exclusive(self):
+        with self._cond:
+            self._cond.wait_for(lambda: not self._exclusive)
+            self._exclusive = True
+            self._cond.wait_for(lambda: self._shared == 0)
+        try:
+            yield
+        finally:
+            with self._cond:
+                self._exclusive = False
+                self._cond.notify_all()
 
 
 class SoundFile:
@@ -1275,10 +1310,13 @@ class SoundFile:
 
     # sf_error(NULL) returns a global (non-thread-safe) error code.
     # When an sf_open* call fails (returns NULL), we must call
-    # sf_error(NULL) to retrieve the error code, but another thread
-    # may clear the global error between our open and our sf_error.
-    # This lock serialises the open+sf_error(NULL) pair to prevent that.
-    _sf_error_lock = _threading.Lock()
+    # sf_error(NULL) to retrieve the error code, but another thread's
+    # sf_open* may clear the global error between our open and our
+    # sf_error. Opens that hold this lock exclusively run alone, so their
+    # open+sf_error(NULL) pair can't be disturbed. Opens of regular files
+    # only share the lock, so they can run concurrently, and if one fails
+    # it is repeated while holding the lock exclusively.
+    _sf_open_lock = _SharedExclusiveLock()
 
     def _open(self, file, mode_int, closefd):
         """Call the appropriate sf_open*() function from libsndfile."""
@@ -1290,24 +1328,33 @@ class SoundFile:
                     # truncate the file, because SFM_RDWR doesn't:
                     _os.close(_os.open(file, _os.O_WRONLY | _os.O_TRUNC))
             openfunction = _snd.sf_open
+            # Opening a regular file again has no side effects.
+            can_retry = _os.path.isfile(file)
             if isinstance(file, str):
                 if _sys.platform == 'win32':
                     openfunction = _snd.sf_wchar_open
                 else:
                     file = file.encode(_sys.getfilesystemencoding())
         elif isinstance(file, int):
+            can_retry = False
             openfunction = lambda file, mode_int, info: _snd.sf_open_fd(file, mode_int, info, closefd)
         elif _has_virtual_io_attrs(file, mode_int):
+            can_retry = False
             openfunction = lambda file, mode_int, info: _snd.sf_open_virtual(self._init_virtual_io(file),
                                             mode_int, info, _ffi.NULL)
         else:
             raise TypeError(f"Invalid file: {self.name!r}")
 
-        with self._sf_error_lock:
-            file_ptr = openfunction(file, mode_int, self._info)
-            if file_ptr == _ffi.NULL:
-                err = _snd.sf_error(file_ptr)
-                raise LibsndfileError(err, prefix=f"Error opening {self.name!r}: ")
+        file_ptr = _ffi.NULL
+        if can_retry:
+            with self._sf_open_lock.shared():
+                file_ptr = openfunction(file, mode_int, self._info)
+        if file_ptr == _ffi.NULL:
+            with self._sf_open_lock.exclusive():
+                file_ptr = openfunction(file, mode_int, self._info)
+                if file_ptr == _ffi.NULL:
+                    err = _snd.sf_error(file_ptr)
+                    raise LibsndfileError(err, prefix=f"Error opening {self.name!r}: ")
         if mode_int == _snd.SFM_WRITE:
             # Due to a bug in libsndfile version <= 1.0.25, frames != 0
             # when opening a named pipe in SFM_WRITE mode.
