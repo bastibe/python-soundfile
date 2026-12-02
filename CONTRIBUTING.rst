@@ -44,7 +44,7 @@ You can use pyright to check the types:
 .. code-block:: bash
 
    pip install pyright
-   pyright soundfile.py
+   pyright soundfile
 
 Or you can use the VS Code extension for inline type checking.
 

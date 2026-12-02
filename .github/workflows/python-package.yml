@@ -85,4 +85,6 @@ jobs:
       - name: Install editable package
         run: pip install --editable . --verbose
       - name: Run type check
-        run: python -m pyright soundfile.py
+        run: |
+          python -m pyright soundfile
+          python -c "import pathlib, subprocess, sys, tempfile; d = pathlib.Path(tempfile.mkdtemp()); (d / 'pyrightconfig.json').write_text('{\"typeCheckingMode\": \"strict\"}'); (d / 'check.py').write_text('import soundfile as sf\n'); subprocess.run([sys.executable, '-m', 'pyright', '--pythonpath', sys.executable, '--project', str(d / 'pyrightconfig.json'), str(d / 'check.py')], check=True)"

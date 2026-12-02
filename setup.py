@@ -25,13 +25,17 @@ else:
     libname = None
 
 if libname and os.path.isdir('_soundfile_data'):
-    packages = ['_soundfile_data', 'licensing']
-    package_data = {'_soundfile_data': [libname, 'COPYING'], 'licensing': ['license_notes.md']}
+    packages = ['soundfile', '_soundfile_data', 'licensing']
+    package_data = {
+        'soundfile': ['py.typed'],
+        '_soundfile_data': [libname, 'COPYING'],
+        'licensing': ['license_notes.md'],
+    }
     zip_safe = False
 else:
-    packages = None
-    package_data = None
-    zip_safe = True
+    packages = ['soundfile']
+    package_data = {'soundfile': ['py.typed']}
+    zip_safe = False
 
 cmdclass = {}
 
@@ -73,14 +77,14 @@ else:
 
     cmdclass['bdist_wheel'] = bdist_wheel_half_pure
 
-with open('soundfile.py') as f:
+with open(os.path.join('soundfile', '__init__.py')) as f:
     for line in f:
         if line.startswith('__version__'):
             _, soundfile_version = line.split('=')
             soundfile_version = soundfile_version.strip(' "\'\n')
             break
     else:
-         raise RuntimeError("Could not find __version__ in soundfile.py")
+         raise RuntimeError("Could not find __version__ in soundfile/__init__.py")
 
 setup(
     name='soundfile',
@@ -90,7 +94,6 @@ setup(
     author_email='bastibe.dev@mailbox.org',
     url='https://github.com/bastibe/python-soundfile',
     keywords=['audio', 'libsndfile'],
-    py_modules=['soundfile'],
     packages=packages,
     package_data=package_data,
     zip_safe=zip_safe,
