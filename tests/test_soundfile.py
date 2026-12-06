@@ -1048,6 +1048,20 @@ def test_anything_on_closed_file(file_stereo_r):
     assert "closed" in str(excinfo.value)
 
 
+@pytest.mark.parametrize("action", [
+    lambda f: f.extra_info,
+    lambda f: f.copy_metadata(),
+    lambda f: f.truncate(0),
+], ids=["extra_info", "copy_metadata", "truncate"])
+def test_metadata_and_truncate_on_closed_file(file_stereo_r, action):
+    with sf.SoundFile(file_stereo_r) as f:
+        pass
+    with pytest.raises(sf.SoundFileError) as excinfo:
+        action(f)
+    assert isinstance(excinfo.value, RuntimeError)
+    assert "closed" in str(excinfo.value)
+
+
 def test_garbage(file_stereo_r):
     f = sf.SoundFile(file_stereo_r)
     ref = weakref.ref(f)
@@ -1061,6 +1075,15 @@ def test_file_attributes_should_save_to_disk(file_w):
         f.title = 'testing'
     with sf.SoundFile(filename_new) as f:
         assert f.title == 'testing'
+
+
+def test_copy_metadata(file_w):
+    with sf.SoundFile(file_w, 'w', 44100, 2, format='WAV') as f:
+        assert f.copy_metadata() == {}
+        f.title = 'testing'
+        assert f.copy_metadata() == {'title': 'testing'}
+    with sf.SoundFile(filename_new) as f:
+        assert f.copy_metadata() == {'title': 'testing'}
 
 
 def test_non_file_attributes_should_not_save_to_disk(file_w):

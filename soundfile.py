@@ -761,6 +761,7 @@ class SoundFile:
     @property
     def extra_info(self):
         """Retrieve the log string generated when opening the file."""
+        self._check_if_closed()
         info = _ffi.new("char[]", 2**14)
         _snd.sf_command(self._file, _snd.SFC_GET_LOG_INFO,
                         info, _ffi.sizeof(info))
@@ -1239,6 +1240,7 @@ class SoundFile:
             If not specified, the current read/write position is used.
 
         """
+        self._check_if_closed()
         if frames is None:
             frames = self.tell()
         err = _snd.sf_command(self._file, _snd.SFC_FILE_TRUNCATE,
@@ -1489,6 +1491,7 @@ class SoundFile:
             'software', 'artist', 'comment', 'date', 'album', 'license',
             'tracknumber' and 'genre'.
         """
+        self._check_if_closed()
         strs = {}
         for strtype, strid in _str_types.items():
             data = _snd.sf_get_string(self._file, strid)
