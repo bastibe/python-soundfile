@@ -1340,9 +1340,11 @@ class SoundFile:
                 data_read = file.readinto(buf)
             except (AttributeError, NotImplementedError):
                 data = file.read(count)
-                data_read = len(data)
+                # Never copy more than libsndfile asked for, even if
+                # read() returns more bytes than requested.
+                data_read = min(len(data), count)
                 buf = _ffi.buffer(ptr, data_read)
-                buf[0:data_read] = data
+                buf[0:data_read] = data[:data_read]
             return data_read
 
         @_ffi.callback("sf_vio_write")
