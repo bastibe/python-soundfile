@@ -15,6 +15,7 @@ import sys as _sys
 import threading as _threading
 from collections.abc import Generator
 from ctypes.util import find_library as _find_library
+from operator import index as _index
 from os import SEEK_CUR, SEEK_END, SEEK_SET
 from typing import Any, BinaryIO, Final, Literal, TypeAlias
 
@@ -1701,6 +1702,7 @@ class LibsndfileError(SoundFileRuntimeError):
         libsndfile internal error number.
     """
     def __init__(self, code: int, prefix: str = "") -> None:
+        code = _index(code)
         SoundFileRuntimeError.__init__(self, code, prefix)
         self.code = code
         self.prefix = prefix
