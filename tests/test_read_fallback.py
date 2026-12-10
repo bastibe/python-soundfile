@@ -63,3 +63,19 @@ def test_virtual_io_prefers_working_readinto():
     decoded, _ = sf.read(adapter, dtype='int16')
     assert_array_equal(decoded, values)
     assert adapter.read_calls == 0
+
+
+def test_virtual_io_read_returning_too_much_does_not_overflow():
+    class OversizedReadAdapter(ReadAdapter):
+        def read(self, size=-1):
+            # Misbehaving adapter: ignores size and returns extra bytes.
+            data = super().read(size)
+            return data + b'\x41' * 100000 if data else data
+
+    values = np.arange(-500, 500, dtype='int16')
+    encoded = io.BytesIO()
+    sf.write(encoded, values, 8000, format='WAV', subtype='PCM_16')
+    adapter = OversizedReadAdapter(encoded.getvalue())
+    # Used to write past libsndfile's buffer and corrupt the heap.
+    decoded, _ = sf.read(adapter, dtype='int16')
+    assert_array_equal(decoded, values)
