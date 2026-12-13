@@ -852,6 +852,18 @@ def test_read_over_end_should_return_only_remaining_frames(sf_stereo_r):
     assert np.all(sf_stereo_r.read(4) == data_stereo[-2:])
 
 
+def test_read_after_seek_past_end(sf_stereo_rplus):
+    f = sf_stereo_rplus
+    position = f.seek(f.frames + 2)
+    assert f.read().shape == (0, f.channels)
+    assert f.read(1).shape == (0, f.channels)
+    assert len(f.buffer_read(dtype='float32')) == 0
+    assert list(f.blocks(blocksize=2)) == []
+    filled = f.read(2, fill_value=1)
+    np.testing.assert_array_equal(filled, np.ones((2, f.channels)))
+    assert f.tell() == position
+
+
 def test_read_over_end_with_fill_should_reaturn_asked_frames(sf_stereo_r):
     sf_stereo_r.seek(-2, sf.SEEK_END)
     data = sf_stereo_r.read(4, fill_value=0)

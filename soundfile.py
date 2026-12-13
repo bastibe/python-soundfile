@@ -1388,7 +1388,8 @@ class SoundFile:
     def _check_frames(self, frames, fill_value):
         """Reduce frames to no more than are available in the file."""
         if self.seekable():
-            remaining_frames = self.frames - self.tell()
+            # In read/write mode the position can be past the end of the file.
+            remaining_frames = max(0, self.frames - self.tell())
             if frames < 0 or (frames > remaining_frames and
                               fill_value is None):
                 frames = remaining_frames
