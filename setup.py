@@ -65,7 +65,10 @@ else:
                 else:
                     pep600_architecture = architecture0
 
-                oses = 'manylinux_2_28_{}'.format(pep600_architecture)
+                if pep600_architecture == 'riscv64':
+                    oses = 'manylinux_2_39_riscv64'
+                else:
+                    oses = 'manylinux_2_28_{}'.format(pep600_architecture)
             else:
                 pythons = 'py2.py3'
                 oses = 'any'
