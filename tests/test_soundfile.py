@@ -1228,3 +1228,20 @@ def test_rasing_libsndfile_error():
     else:
         assert isinstance(excinfo.value.error_string, str)
     assert excinfo.value.error_string in str(excinfo.value)
+
+
+@pytest.mark.parametrize("dtype", ['int64', 'uint8', 'float16', 'complex128'])
+def test_write_with_unsupported_dtype_keeps_existing_file(tmp_path, dtype):
+    filename = tmp_path / 'existing.wav'
+    sf.write(filename, np.zeros(10, dtype='int16'), 44100)
+    before = filename.read_bytes()
+    with pytest.raises(ValueError, match="dtype must be one of"):
+        sf.write(filename, np.zeros(10, dtype=dtype), 44100)
+    assert filename.read_bytes() == before
+
+
+def test_write_with_unsupported_dtype_creates_no_file(tmp_path):
+    filename = tmp_path / 'new.wav'
+    with pytest.raises(ValueError, match="dtype must be one of"):
+        sf.write(filename, [1, 2, 3], 44100)
+    assert not filename.exists()

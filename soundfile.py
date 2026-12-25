@@ -368,6 +368,8 @@ def write(file: FileDescriptorOrPath, data: AudioData, samplerate: int,
     """
     import numpy as np
     data = np.asarray(data)
+    # check this before opening the file, because opening truncates it:
+    SoundFile._check_dtype(data.dtype.name)
     if data.ndim == 1:
         channels = 1
     else:
@@ -1416,7 +1418,8 @@ class SoundFile:
             shape = frames,
         return np.empty(shape, dtype, order='C')
 
-    def _check_dtype(self, dtype):
+    @staticmethod
+    def _check_dtype(dtype):
         """Check if dtype string is valid and return ctype string."""
         try:
             return _ffi_types[dtype]
