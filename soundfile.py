@@ -706,6 +706,8 @@ class SoundFile:
         self._bitrate_mode = bitrate_mode
         self._info = _create_info_struct(file, mode, samplerate, channels,
                                          format, subtype, endian)
+        if compression_level is not None and not (0 <= compression_level <= 1):
+            raise ValueError("Compression level must be in range [0..1]")
         self._file = self._open(file, mode_int, closefd)
         if set(mode).issuperset('r+') and self.seekable():
             # Move write position to 0 (like in Python file objects)
@@ -1510,9 +1512,6 @@ class SoundFile:
 
     def _set_compression_level(self, compression_level):
         """Call libsndfile's set compression level function."""
-        if not (0 <= compression_level <= 1):
-            raise ValueError("Compression level must be in range [0..1]")
-
         pointer_compression_level = _ffi.new("double[1]")
         pointer_compression_level[0] = compression_level
         err = _snd.sf_command(self._file, _snd.SFC_SET_COMPRESSION_LEVEL, pointer_compression_level, _ffi.sizeof(pointer_compression_level))
