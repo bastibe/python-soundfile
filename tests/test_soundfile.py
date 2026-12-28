@@ -357,6 +357,23 @@ def test_write_flac_compression():
     assert high_compression_size < low_compression_size
 
 
+@pytest.mark.parametrize('level', [-0.1, 1.5])
+def test_invalid_compression_preserves_output(tmp_path, level):
+    path = tmp_path / 'take.flac'
+    sf.write(path, data_mono, 44100)
+    original = path.read_bytes()
+    with pytest.raises(ValueError, match='Compression level'):
+        sf.write(path, data_mono, 44100, compression_level=level)
+    assert path.read_bytes() == original
+
+
+def test_invalid_compression_creates_no_file(tmp_path):
+    path = tmp_path / 'new.flac'
+    with pytest.raises(ValueError, match='Compression level'):
+        sf.SoundFile(path, 'w', 44100, 1, compression_level=1.5)
+    assert not path.exists()
+
+
 # -----------------------------------------------------------------------------
 # Test blocks() function
 # -----------------------------------------------------------------------------
