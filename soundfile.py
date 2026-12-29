@@ -16,10 +16,9 @@ import threading as _threading
 from collections.abc import Generator
 from ctypes.util import find_library as _find_library
 from os import SEEK_CUR, SEEK_END, SEEK_SET
-from typing import (Any, BinaryIO, Final, Literal, TypeAlias, TypedDict,
-                    overload)
+from typing import Any, BinaryIO, Final, Literal, TypeAlias, TypedDict, overload
 
-import numpy as np
+import numpy
 from numpy import float32, float64, int16, int32, ndarray
 from typing_extensions import Self, TypeVar, Unpack
 
@@ -29,10 +28,10 @@ FileDescriptorOrPath: TypeAlias = str | int | BinaryIO | _os.PathLike[Any]
 
 dtype_str: TypeAlias = Literal['float32', 'float64', 'int16', 'int32']
 _dtype: TypeAlias = float32 | float64 | int16 | int32
-_dtypeT = TypeVar('_dtypeT', float32, float64, int16, int32, _dtype, default=float64)
+_dtypeT = TypeVar('_dtypeT', float32, float64, int16, int32, _dtype, default=_dtype)
 
-AudioData: TypeAlias = ndarray[tuple[Any, ...], np.dtype[_dtypeT]]
-AudioData_2d: TypeAlias = ndarray[tuple[int, int], np.dtype[_dtypeT]]
+AudioData: TypeAlias = ndarray[tuple[Any, ...], numpy.dtype[_dtypeT]]
+AudioData_2d: TypeAlias = ndarray[tuple[int, int], numpy.dtype[_dtypeT]]
 
 _snd: Any
 _ffi: Any
@@ -236,7 +235,7 @@ __libsndfile_version__ = _ffi.string(_snd.sf_version_string()).decode('utf-8', '
 if __libsndfile_version__.startswith('libsndfile-'):
     __libsndfile_version__ = __libsndfile_version__[len('libsndfile-'):]
 
-
+# `overload` for the flexible `dtype` and `always_2d` combinations.
 @overload
 def read(file: FileDescriptorOrPath, frames: int = -1, start: int = 0, stop: int | None = None,
         dtype: dtype_str = 'float64', always_2d: bool = False, fill_value: float | None = None,
@@ -274,6 +273,12 @@ def read(file: FileDescriptorOrPath, frames: int = -1, start: int = 0, stop: int
 def read(file: FileDescriptorOrPath, frames: int = -1, start: int = 0, stop: int | None = None,
         *, dtype: Literal['int32'], always_2d: bool = False, fill_value: float | None = None, out: None = None,
         **kwargs: Unpack[_kwargs_read_blocks]) -> tuple[AudioData[int32], int]: ...
+# Prevents a user from receiving a typing error when using a positional `dtype` argument.
+@overload
+def read(file: FileDescriptorOrPath, frames: int = -1, start: int = 0, stop: int | None = None,
+        dtype: dtype_str = 'float64', always_2d: bool = False, fill_value: float | None = None, out: AudioData[Any] | None = None,
+        samplerate: int | None = None, channels: int | None = None, format: str | None = None, subtype: str | None = None,
+        endian: str | None = None, closefd: bool = True) -> tuple[AudioData[Any], int]: ...
 def read(file: FileDescriptorOrPath, frames: int = -1, start: int = 0, stop: int | None = None, dtype: dtype_str = 'float64',
         always_2d: bool = False, fill_value: float | None = None, out: AudioData[Any] | None = None,
         samplerate: int | None = None, channels: int | None = None, format: str | None = None, subtype: str | None = None,
@@ -428,6 +433,7 @@ def write(file: FileDescriptorOrPath, data: AudioData, samplerate: int,
         f.write(data)
 
 
+# `overload` for the flexible `dtype` and `always_2d` combinations.
 @overload
 def blocks(file: FileDescriptorOrPath, blocksize: int | None = None, overlap: int = 0,
         frames: int = -1, start: int = 0, stop: int | None = None, dtype: dtype_str = 'float64',
@@ -474,6 +480,13 @@ def blocks(file: FileDescriptorOrPath, blocksize: int | None = None, overlap: in
         frames: int = -1, start: int = 0, stop: int | None = None,
         *, dtype: Literal['int32'], always_2d: bool = False, fill_value: float | None = None,
         out: None = None, **kwargs: Unpack[_kwargs_read_blocks]) -> Generator[AudioData[int32]]: ...
+# Prevents a user from receiving a typing error when using a positional `dtype` argument.
+@overload
+def blocks(file: FileDescriptorOrPath, blocksize: int | None = None, overlap: int = 0,
+        frames: int = -1, start: int = 0, stop: int | None = None,
+        dtype: dtype_str = 'float64', always_2d: bool = False, fill_value: float | None = None, out: AudioData[Any] | None = None,
+        samplerate: int | None = None, channels: int | None = None, format: str | None = None, subtype: str | None = None,
+        endian: str | None = None, closefd: bool = True) -> Generator[AudioData[Any]]: ...
 def blocks(file: FileDescriptorOrPath, blocksize: int | None = None,
            overlap: int = 0, frames: int = -1, start: int = 0,
            stop: int | None = None, dtype: dtype_str = 'float64',
@@ -969,33 +982,37 @@ class SoundFile:
         """Return the current read/write position."""
         return self.seek(0, SEEK_CUR)
 
+    # `overload` for the flexible `dtype` and `always_2d` combinations.
     @overload
     def read(self, frames: int = -1, dtype: dtype_str = 'float64', always_2d: bool = False, fill_value: float | None = None,
             *, out: AudioData[_dtypeT]) -> AudioData[_dtypeT]: ...
     @overload
     def read(self, frames: int = -1, *, dtype: Literal['float32'], always_2d: Literal[True],
-			fill_value: float | None = None, out: None = None) -> AudioData_2d[float32]: ...
+            fill_value: float | None = None, out: None = None) -> AudioData_2d[float32]: ...
     @overload
     def read(self, frames: int = -1, *, dtype: Literal['float32'], always_2d: bool = False,
-			fill_value: float | None = None, out: None = None) -> AudioData[float32]: ...
+            fill_value: float | None = None, out: None = None) -> AudioData[float32]: ...
     @overload
     def read(self, frames: int = -1, dtype: Literal['float64'] = 'float64', *, always_2d: Literal[True],
-			fill_value: float | None = None, out: None = None) -> AudioData_2d[float64]: ...
+            fill_value: float | None = None, out: None = None) -> AudioData_2d[float64]: ...
     @overload
     def read(self, frames: int = -1, dtype: Literal['float64'] = 'float64', always_2d: bool = False,
-			fill_value: float | None = None, out: None = None) -> AudioData[float64]: ...
+            fill_value: float | None = None, out: None = None) -> AudioData[float64]: ...
     @overload
     def read(self, frames: int = -1, *, dtype: Literal['int16'], always_2d: Literal[True],
-			fill_value: float | None = None, out: None = None) -> AudioData_2d[int16]: ...
+            fill_value: float | None = None, out: None = None) -> AudioData_2d[int16]: ...
     @overload
     def read(self, frames: int = -1, *, dtype: Literal['int16'], always_2d: bool = False,
             fill_value: float | None = None, out: None = None) -> AudioData[int16]: ...
     @overload
     def read(self, frames: int = -1, *, dtype: Literal['int32'], always_2d: Literal[True],
-			fill_value: float | None = None, out: None = None) -> AudioData_2d[int32]: ...
+            fill_value: float | None = None, out: None = None) -> AudioData_2d[int32]: ...
     @overload
     def read(self, frames: int = -1, *, dtype: Literal['int32'], always_2d: bool = False,
-			fill_value: float | None = None, out: None = None) -> AudioData[int32]: ...
+            fill_value: float | None = None, out: None = None) -> AudioData[int32]: ...
+    @overload
+    def read(self, frames: int = -1, dtype: dtype_str = 'float64', always_2d: bool = False,
+            fill_value: float | None = None, out: AudioData[Any] | None = None) -> AudioData[Any]: ...
     def read(self, frames: int = -1, dtype: dtype_str = 'float64',
             always_2d: bool = False, fill_value: float | None = None,
             out: AudioData[Any] | None = None) -> AudioData[Any]:
@@ -1080,18 +1097,18 @@ class SoundFile:
         """
         if out is None:
             frames = self._check_frames(frames, fill_value)
-            sound = self._create_empty_array(frames, always_2d, dtype)
+            out = self._create_empty_array(frames, always_2d, dtype)
         else:
-            sound = out
             if frames < 0 or frames > len(out):
                 frames = len(out)
-        frames = self._array_io('read', sound, frames)
-        if len(sound) > frames:
+        frames = self._array_io('read', out, frames)
+        if len(out) > frames:
             if fill_value is None:
-                sound = sound[:frames]
+                out = out[:frames]
             else:
-                sound[frames:] = fill_value
-        return sound
+                out[frames:] = fill_value
+        return out
+
 
     def buffer_read(self, frames: int = -1, dtype: dtype_str | None = None) -> memoryview:
         """Read from the file and return data as buffer object.
@@ -1243,6 +1260,7 @@ class SoundFile:
         assert written == frames
         self._update_frames(written)
 
+    # `overload` for the flexible `dtype` and `always_2d` combinations.
     @overload
     def blocks(self, blocksize: int | None = None, overlap: int = 0, frames: int = -1, dtype: dtype_str = 'float64',
             always_2d: bool = False, fill_value: float | None = None, *, out: AudioData[_dtypeT]) -> Generator[AudioData[_dtypeT]]: ...
@@ -1270,6 +1288,9 @@ class SoundFile:
     @overload
     def blocks(self, blocksize: int | None = None, overlap: int = 0, frames: int = -1, *, dtype: Literal['int32'],
             always_2d: bool = False, fill_value: float | None = None, out: None = None) -> Generator[AudioData[int32]]: ...
+    @overload
+    def blocks(self, blocksize: int | None = None, overlap: int = 0, frames: int = -1, dtype: dtype_str = 'float64',
+            always_2d: bool = False, fill_value: float | None = None, out: AudioData[Any] | None = None) -> Generator[AudioData[Any]]: ...
     def blocks(self, blocksize: int | None = None, overlap: int = 0,
                frames: int = -1, dtype: dtype_str = 'float64',
                always_2d: bool = False, fill_value: float | None = None,
@@ -1332,14 +1353,13 @@ class SoundFile:
             if blocksize is None:
                 raise TypeError("One of {blocksize, out} must be specified")
             out_size = blocksize if fill_value is not None else min(blocksize, frames)
-            sound = self._create_empty_array(out_size, always_2d, dtype)
+            out = self._create_empty_array(out_size, always_2d, dtype)
             copy_out = True
         else:
             if blocksize is not None:
                 raise TypeError(
                     "Only one of {blocksize, out} may be specified")
-            sound = out
-            blocksize = len(sound)
+            blocksize = len(out)
             copy_out = False
 
         if 0 < frames < blocksize and fill_value is None:
@@ -1348,7 +1368,7 @@ class SoundFile:
             # short count and yielding only that much avoids it. Only reachable
             # when the caller passed `out`, since otherwise `out` is already
             # sized to min(blocksize, frames).
-            self.read(frames, dtype, always_2d, fill_value, out[:frames])
+            self.read(frames=frames, dtype=dtype, always_2d=always_2d, fill_value=fill_value, out=out[:frames])
             block = out[:frames]
             yield np.copy(block) if copy_out else block
             return
@@ -1359,21 +1379,21 @@ class SoundFile:
                 output_offset = 0
             else:
                 output_offset = len(overlap_memory)
-                sound[:output_offset] = overlap_memory
+                out[:output_offset] = overlap_memory
 
             toread = min(blocksize - output_offset, frames)
-            self.read(frames=toread, dtype=dtype, always_2d=always_2d, fill_value=fill_value, out=sound[output_offset:])
+            self.read(frames=toread, dtype=dtype, always_2d=always_2d, fill_value=fill_value, out=out[output_offset:])
 
             if overlap:
                 if overlap_memory is None:
-                    overlap_memory = np.copy(sound[-overlap:])
+                    overlap_memory = np.copy(out[-overlap:])
                 else:
-                    overlap_memory[:] = sound[-overlap:]
+                    overlap_memory[:] = out[-overlap:]
 
             if blocksize > frames + overlap and fill_value is None:
-                block = sound[:frames + overlap]
+                block = out[:frames + overlap]
             else:
-                block = sound
+                block = out
             yield np.copy(block) if copy_out else block
             frames -= toread
 
