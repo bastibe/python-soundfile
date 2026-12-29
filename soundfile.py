@@ -556,12 +556,13 @@ class _SoundFileInfo:
 
     @property
     def _duration_str(self):
-        hours, rest = divmod(self.duration, 3600)
+        # round first, otherwise 119.9996 s is shown as "01:60.000 min"
+        hours, rest = divmod(round(self.duration, 3), 3600)
         minutes, seconds = divmod(rest, 60)
         if hours >= 1:
-            duration = f"{hours:.0g}:{minutes:02.0g}:{seconds:05.3f} h"
+            duration = f"{hours:.0f}:{minutes:02.0f}:{seconds:06.3f} h"
         elif minutes >= 1:
-            duration = f"{minutes:02.0g}:{seconds:05.3f} min"
+            duration = f"{minutes:02.0f}:{seconds:06.3f} min"
         elif seconds <= 1:
             duration = f"{self.frames:d} samples"
         else:
@@ -1056,7 +1057,8 @@ class SoundFile:
             array instead of creating a new array. In this case, the
             arguments *dtype* and *always_2d* are silently ignored! If
             *frames* is not given, it is obtained from the length of
-            *out*.
+            *out*. The array must be C-contiguous and have native byte
+            order.
 
         Examples
         --------
@@ -1208,7 +1210,8 @@ class SoundFile:
         import numpy as np
 
         # no copy is made if data has already the correct memory layout:
-        data = np.ascontiguousarray(data)
+        data = np.asarray(data)
+        data = np.ascontiguousarray(data, dtype=data.dtype.newbyteorder('='))
         written = self._array_io('write', data, len(data))
         assert written == len(data)
         self._update_frames(written)
@@ -1338,6 +1341,17 @@ class SoundFile:
             sound = out
             blocksize = len(sound)
             copy_out = False
+
+        if 0 < frames < blocksize and fill_value is None:
+            # Less than one block of data, so the loop below would run exactly
+            # once and `out` would keep whatever sat past the data. Reading the
+            # short count and yielding only that much avoids it. Only reachable
+            # when the caller passed `out`, since otherwise `out` is already
+            # sized to min(blocksize, frames).
+            self.read(frames, dtype, always_2d, fill_value, out[:frames])
+            block = out[:frames]
+            yield np.copy(block) if copy_out else block
+            return
 
         overlap_memory = None
         while frames > 0:
@@ -1475,7 +1489,7 @@ class SoundFile:
             try:
                 buf = _ffi.buffer(ptr, count)
                 data_read = file.readinto(buf)
-            except AttributeError:
+            except (AttributeError, NotImplementedError):
                 data = file.read(count)
                 data_read = len(data)
                 buf = _ffi.buffer(ptr, data_read)
@@ -1571,6 +1585,8 @@ class SoundFile:
             raise ValueError("Data must be C-contiguous")
         ctype = self._check_dtype(array.dtype.name)
         assert array.dtype.itemsize == _ffi.sizeof(ctype)
+        if not array.dtype.isnative:
+            raise ValueError("Data must have native byte order")
         cdata = _ffi.cast(ctype + '*', array.__array_interface__['data'][0])
         return self._cdata_io(action, cdata, ctype, frames)
 

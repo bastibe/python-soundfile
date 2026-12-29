@@ -464,6 +464,18 @@ def test_blocks_inplace_modification(file_stereo_r):
     assert_equal_list_of_arrays(blocks, expected_blocks)
 
 
+@pytest.mark.parametrize("blocksize", [len(data_stereo) + 2, len(data_stereo) + 4])
+def test_blocks_with_out_longer_than_file_and_overlap(file_stereo_r, blocksize):
+    # The file is shorter than out, so there is exactly one block and it must
+    # not reach past the end of the file.  The two blocksizes cover both sides
+    # of blocksize > frames + overlap.
+    out = np.full((blocksize, 2), 999.0)
+    blocks = list(sf.blocks(file_stereo_r, out=out, overlap=2))
+    assert len(blocks) == 1
+    assert blocks[0].shape == data_stereo.shape
+    assert np.all(blocks[0] == data_stereo)
+
+
 def test_blocks_mono():
     blocks = list(sf.blocks(filename_mono, blocksize=3, dtype='int16'))
     assert_equal_list_of_arrays(blocks, [[0, 1, 2], [-2, -1]])
@@ -718,6 +730,23 @@ def test__repr__(sf_stereo_r):
 
 def test_extra_info(sf_stereo_r):
     assert 'WAVE_FORMAT_IEEE_FLOAT' in sf_stereo_r.extra_info
+
+
+@pytest.mark.parametrize("frames, samplerate, duration", [
+    (4, 8, "4 samples"),
+    (12, 8, "1.500 s"),
+    (61 * 8, 8, "01:01.000 min"),
+    (900 * 8, 8, "15:00.000 min"),
+    (3661 * 8 + 4, 8, "1:01:01.500 h"),
+    (11707 * 8 + 4, 8, "3:15:07.500 h"),
+    (36000 * 8, 8, "10:00:00.000 h"),
+    # 119.9996 s must not be shown as "01:60.000 min":
+    (1199996, 10000, "02:00.000 min"),
+])
+def test_info_duration(tmp_path, frames, samplerate, duration):
+    filename = str(tmp_path / 'duration.wav')
+    sf.write(filename, np.zeros(frames, dtype='int16'), samplerate)
+    assert f"duration: {duration}\n" in repr(sf.info(filename))
 
 
 def test_mode_should_be_in_write_mode(sf_stereo_w):
