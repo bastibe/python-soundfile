@@ -97,7 +97,7 @@ setup(
     license='BSD 3-Clause License',
     python_requires=">=3.10",
     setup_requires=["cffi>=1.0"],
-    install_requires=['cffi>=1.0', 'numpy', 'typing-extensions'],
+    install_requires=['cffi>=1.0', 'numpy', 'typing-extensions>=4.12'],
     cffi_modules=["soundfile_build.py:ffibuilder"],
     extras_require={'numpy': []}, # This option is no longer relevant, but the empty entry must be left in to avoid breaking old build scripts.
     platforms='any',
