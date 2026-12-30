@@ -934,8 +934,8 @@ class SoundFile:
             array instead of creating a new array. In this case, the
             arguments *dtype* and *always_2d* are silently ignored! If
             *frames* is not given, it is obtained from the length of
-            *out*. The array must be C-contiguous and have native byte
-            order.
+            *out*. The array must be writable, C-contiguous and have native
+            byte order.
 
         Examples
         --------
@@ -1033,6 +1033,8 @@ class SoundFile:
         buffer_read, .read
 
         """
+        if memoryview(buffer).readonly:
+            raise ValueError("Output buffer must be writable")
         ctype = self._check_dtype(dtype)
         cdata, frames = self._check_buffer(buffer, ctype)
         frames = self._cdata_io('read', cdata, ctype, frames)
@@ -1430,6 +1432,8 @@ class SoundFile:
         array_channels = 1 if array.ndim == 1 else array.shape[1]
         if array_channels != self.channels:
             raise ValueError(f"Invalid shape: {array.shape!r} (Expected {self.channels} channels, got {array_channels})")
+        if action == 'read' and not array.flags.writeable:
+            raise ValueError("Output array must be writable")
         if not array.flags.c_contiguous:
             raise ValueError("Data must be C-contiguous")
         ctype = self._check_dtype(array.dtype.name)
