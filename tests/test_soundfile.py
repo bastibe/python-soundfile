@@ -1228,3 +1228,41 @@ def test_rasing_libsndfile_error():
     else:
         assert isinstance(excinfo.value.error_string, str)
     assert excinfo.value.error_string in str(excinfo.value)
+
+
+def test_read_rejects_readonly_output(sf_stereo_r):
+    out = np.ones((2, sf_stereo_r.channels), dtype='float64')
+    out.flags.writeable = False
+    position = sf_stereo_r.tell()
+    with pytest.raises(ValueError, match="writable"):
+        sf_stereo_r.read(out=out)
+    assert np.all(out == 1)
+    assert sf_stereo_r.tell() == position
+
+
+def test_buffer_read_into_rejects_readonly_view(sf_stereo_r):
+    backing = bytearray(2 * sf_stereo_r.channels * 8)
+    position = sf_stereo_r.tell()
+    with pytest.raises(ValueError, match="writable"):
+        sf_stereo_r.buffer_read_into(memoryview(backing).toreadonly(), 'float64')
+    assert not any(backing)
+    assert sf_stereo_r.tell() == position
+
+
+def test_blocks_rejects_readonly_output(sf_stereo_r):
+    out = np.ones((2, sf_stereo_r.channels), dtype='float64')
+    out.flags.writeable = False
+    position = sf_stereo_r.tell()
+    with pytest.raises(ValueError, match="writable"):
+        next(sf_stereo_r.blocks(out=out))
+    assert np.all(out == 1)
+    assert sf_stereo_r.tell() == position
+
+
+def test_buffer_write_accepts_readonly_view(sf_stereo_w):
+    data = np.array([[1, -1], [2, -2]], dtype='int16')
+    data.flags.writeable = False
+    sf_stereo_w.buffer_write(memoryview(data), 'int16')
+    sf_stereo_w.close()
+    written, _ = sf.read(filename_new, dtype='int16')
+    assert np.array_equal(written, data)
