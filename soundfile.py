@@ -1399,8 +1399,7 @@ class SoundFile:
     def _check_buffer(self, data, ctype):
         """Convert buffer to cdata and check for valid size."""
         assert ctype in _ffi_types.values()
-        if not isinstance(data, bytes):
-            data = _ffi.from_buffer(data)
+        data = _ffi.from_buffer(data)
         frames, remainder = divmod(len(data),
                                    self.channels * _ffi.sizeof(ctype))
         if remainder:
@@ -1447,8 +1446,20 @@ class SoundFile:
         if self.seekable():
             curr = self.tell()
         func = getattr(_snd, 'sf_' + action + 'f_' + ctype)
-        frames = func(self._file, data, frames)
-        _error_check(self._errorcode)
+        if action == 'write' and self.subtype == 'VORBIS':
+            # libvorbis copies each write to the stack, so long writes
+            # overflow it, see https://github.com/libsndfile/libsndfile/issues/1023
+            blocksize = 2**14
+            data = _ffi.cast(ctype + '*', data)
+            written = 0
+            for start in range(0, frames, blocksize):
+                written += func(self._file, data + start * self.channels,
+                                min(blocksize, frames - start))
+                _error_check(self._errorcode)
+            frames = written
+        else:
+            frames = func(self._file, data, frames)
+            _error_check(self._errorcode)
         if self.seekable():
             self.seek(curr + frames, SEEK_SET)  # Update read & write position
         return frames
