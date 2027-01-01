@@ -969,6 +969,25 @@ def test_write_flush_should_write_to_disk(sf_stereo_w):
     assert os.path.getsize(filename_new) == size + data_stereo.size * 2
 
 
+@pytest.mark.parametrize("writemethod", ['write', 'buffer_write'])
+def test_write_long_vorbis(file_inmemory, writemethod):
+    # written in one go, this much data used to overflow the stack (#426)
+    frames = 2**21 + 5
+    data = np.zeros((frames, 2), dtype='float32')
+    data[:, 0] = 0.5 * np.sin(np.arange(frames) * 0.05)
+    with sf.SoundFile(file_inmemory, 'w', 44100, 2,
+                      format='OGG', subtype='VORBIS') as f:
+        if writemethod == 'write':
+            f.write(data)
+        else:
+            f.buffer_write(data.tobytes(), dtype='float32')
+        assert f.frames == frames
+    file_inmemory.seek(0)
+    read_data, fs = sf.read(file_inmemory, dtype='float32')
+    assert read_data.shape == data.shape
+    assert np.allclose(read_data, data, atol=0.05)
+
+
 def test_wplus_read_written_data(sf_stereo_wplus):
     sf_stereo_wplus.write(data_stereo)
     assert sf_stereo_wplus.seek(0, sf.SEEK_CUR) == len(data_stereo)
